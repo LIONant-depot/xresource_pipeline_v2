@@ -467,6 +467,7 @@ namespace xresource_editor
         {
             xresource_editor::RenderResourceReference(Insp, bOpen, PreFullGuid);
         }>();
+        Inspector.m_OnResourceBrowser.m_Delegates.clear();      // wiring twice (the shared inspector_panel does it, some editors again) keeps one popup
         Inspector.m_OnResourceBrowser.Register<[](xproperty::inspector&, const xproperty::type::object&, void*, std::string_view Path, bool& bOpen, xresource::full_guid& Out, std::span<const xresource::type_guid> Filters)
         {
             const void* pUID = reinterpret_cast<const void*>(std::hash<std::string_view>{}(Path));
