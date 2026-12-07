@@ -473,9 +473,20 @@ namespace xresource_editor
             {
                 if (std::filesystem::is_directory(entry) == false) continue;
 
-                std::wstring ConfigFile = std::format(L"{}\\plugin.config\\resource_pipeline.config.txt", entry.path().wstring() );
-                if (std::filesystem::exists(ConfigFile) == false) continue;
-
+                // One type per config file: resource_pipeline.config.txt, plus resource_pipeline.<Type>.config.txt for more types of the same plugin
+                // (xvisual_script.plugin: VisualScript and VisualScriptModule share its code and its compiler)
+                std::vector<std::wstring> ConfigFiles;
+                {
+                    std::error_code Ec;
+                    for (const auto& F : std::filesystem::directory_iterator(entry.path() / L"plugin.config", Ec))
+                    {
+                        const auto N = F.path().filename().wstring();
+                        if (N.starts_with(L"resource_pipeline.") && N.ends_with(L".config.txt")) ConfigFiles.push_back(F.path().wstring());
+                    }
+                    std::sort(ConfigFiles.begin(), ConfigFiles.end());
+                }
+                for (const auto& ConfigFile : ConfigFiles)
+                {
                 // Read the plugin
                 pipeline_plugin Plugin;
                 if (auto Err = Plugin.Serialize(true, ConfigFile ); Err.empty() == false)
@@ -505,6 +516,7 @@ namespace xresource_editor
                 m_mPluginsByTypeName[Plugin.m_TypeName] = static_cast<int>(m_lPlugins.size());
                 m_mPluginsByTypeGUID[Plugin.m_TypeGUID] = static_cast<int>(m_lPlugins.size());
                 m_lPlugins.push_back(std::move(Plugin));
+                }
             }
         }
 
