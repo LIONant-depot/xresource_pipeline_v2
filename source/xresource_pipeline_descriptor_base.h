@@ -20,6 +20,21 @@ namespace xresource_pipeline::descriptor
 
         virtual xerr Serialize( bool isReading, std::wstring_view FileName, xproperty::settings::context& Context ) noexcept
         {
+            // A write goes to <file>.writing and replaces the file only once it is complete: a crash in the middle of it (an assert in a
+            // field's write) used to leave the descriptor cut off, and the resource lost (2026-12-08, a VisualScript truncated to 5 lines)
+            if (!isReading)
+            {
+                const std::wstring Temp = std::wstring(FileName) + L".writing";
+                if (auto Err = SerializeStream(false, Temp, Context); Err) { std::error_code Ec; std::filesystem::remove(Temp, Ec); return Err; }
+                std::error_code Ec; std::filesystem::rename(Temp, FileName, Ec);
+                if (Ec) { std::filesystem::remove(Temp, Ec); return xerr::create_f<xerr::default_states, "the descriptor could not replace its file">(); }
+                return {};
+            }
+            return SerializeStream(true, FileName, Context);
+        }
+
+        xerr SerializeStream( bool isReading, std::wstring_view FileName, xproperty::settings::context& Context ) noexcept
+        {
             xtextfile::stream Stream;
             if (auto Err = Stream.Open(isReading, FileName, xtextfile::file_type::TEXT); Err)
                 return Err;
