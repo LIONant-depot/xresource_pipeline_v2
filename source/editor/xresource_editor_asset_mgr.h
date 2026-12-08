@@ -1663,7 +1663,7 @@ namespace xresource_editor
                             HANDLE file_handle = CreateFileW(
                                 FullPath.c_str(),
                                 GENERIC_READ,
-                                0, // No sharing
+                                FILE_SHARE_READ | FILE_SHARE_DELETE, // waits for a writer only: an exclusive probe made the editor's own read right after a save fail (Permission denied)
                                 nullptr,
                                 OPEN_EXISTING,
                                 FILE_ATTRIBUTE_NORMAL,
@@ -1862,7 +1862,7 @@ namespace xresource_editor
                                         HANDLE file_handle = CreateFileW(
                                             FullPath.data(),
                                             GENERIC_READ,
-                                            0, // No sharing
+                                            FILE_SHARE_READ | FILE_SHARE_DELETE, // waits for a writer only: an exclusive probe made the editor's own read right after a save fail (Permission denied)
                                             nullptr,
                                             OPEN_EXISTING,
                                             FILE_ATTRIBUTE_NORMAL,
