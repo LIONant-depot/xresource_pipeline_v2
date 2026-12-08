@@ -1567,6 +1567,19 @@ namespace xresource_editor
             return p->NextEntryOffset ? reinterpret_cast<FILE_NOTIFY_INFORMATION*>(reinterpret_cast<char*>(p) + p->NextEntryOffset) : nullptr;
         }
 
+        // Waits while a writer still has the file open (shares read and delete: an exclusive probe made the editor's own read right
+        // after a save fail, Permission denied). false = the file is gone (renamed or deleted after its notice): it used to spin forever
+        static bool WaitForReadAccess( const std::wstring& FullPath ) noexcept
+        {
+            for (;;)
+            {
+                HANDLE file_handle = CreateFileW( FullPath.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr );
+                if (file_handle != INVALID_HANDLE_VALUE) { CloseHandle(file_handle); return true; }
+                if (const auto Err = GetLastError(); Err == ERROR_FILE_NOT_FOUND || Err == ERROR_PATH_NOT_FOUND) return false;
+                std::this_thread::sleep_for(std::chrono::milliseconds(100));
+            }
+        }
+
         static void MonitorAssetFileChangesPerPath( file_monitor_changes& FileMonitorChanges, std::wstring_view AssetsPath )
         {
             const std::wstring Path = xstrtool::PathNormalizeCopy(std::format( L"{}/{}", FileMonitorChanges.m_LibraryDB.m_Library.m_Path, AssetsPath));
@@ -1644,7 +1657,7 @@ namespace xresource_editor
 
                     if (false == bFoundAsset)
                     {
-                        if (AssetsPath != L"cache/dependencies")        // (build output there: constant, never ours)
+                        if (AssetsPath == L"assets")        // (descriptors, logs and build output change files no asset owns all the time: one save logged dozens of lines)
                             std::wcout << L"File was modified but is not part of our asset list: " << file_path << L" In library " << FileMonitorChanges.m_LibraryDB.m_Library.m_Path << L"\n";
                     }
                     // Make sure the file still exists
@@ -1652,32 +1665,13 @@ namespace xresource_editor
                     {
                         std::wcout << L"Unable to find file: " << FullPath << L"\n";
                     }
+                    // Wait until we have access to read - deliberately NO lock held while we wait, see this block's own top comment
+                    else if (false == WaitForReadAccess(FullPath))
+                    {
+                        std::wcout << L"File went away before it could be read: " << FullPath << L"\n";
+                    }
                     else
                     {
-                        //
-                        // Wait until we have access to read - deliberately NO lock held while we wait,
-                        // see this block's own top comment.
-                        //
-                        do
-                        {
-                            HANDLE file_handle = CreateFileW(
-                                FullPath.c_str(),
-                                GENERIC_READ,
-                                FILE_SHARE_READ | FILE_SHARE_DELETE, // waits for a writer only: an exclusive probe made the editor's own read right after a save fail (Permission denied)
-                                nullptr,
-                                OPEN_EXISTING,
-                                FILE_ATTRIBUTE_NORMAL,
-                                nullptr
-                            );
-
-                            if (file_handle != INVALID_HANDLE_VALUE)
-                            {
-                                CloseHandle(file_handle);
-                                break;
-                            }
-                            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                        } while ( true );
-
                         std::wcout << L"File was Updated: " << FullPath << L"\n";
                         const auto NewWriteTime = std::filesystem::last_write_time(FullPath);
 
@@ -1857,28 +1851,12 @@ namespace xresource_editor
                                     // Wait until we have access to read
                                     //
                                     const std::wstring FullPath = std::format(L"{}/{}/{}", FileMonitorChanges.m_LibraryDB.m_Library.m_Path, GivenPath, FilePath);
-                                    do
+                                    if (false == WaitForReadAccess(FullPath))
                                     {
-                                        HANDLE file_handle = CreateFileW(
-                                            FullPath.data(),
-                                            GENERIC_READ,
-                                            FILE_SHARE_READ | FILE_SHARE_DELETE, // waits for a writer only: an exclusive probe made the editor's own read right after a save fail (Permission denied)
-                                            nullptr,
-                                            OPEN_EXISTING,
-                                            FILE_ATTRIBUTE_NORMAL,
-                                            nullptr
-                                        );
-
-                                        if (file_handle != INVALID_HANDLE_VALUE) 
-                                        {
-                                            CloseHandle(file_handle);
-                                            break;
-                                        }
-                                        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-                                    } while (true);
-
+                                        std::wcout << L"Descriptor went away before it could be read: " << FullPath << L"\n";
+                                    }
                                     // Check if we need to compile the file
-                                    if (false == FileMonitorChanges.m_LibraryDB.m_InfoByTypeDataBase.FindAsReadOnly(ResourceGuid.m_Type, [&](const std::unique_ptr<library_db::info_db>& InfoDB)
+                                    else if (false == FileMonitorChanges.m_LibraryDB.m_InfoByTypeDataBase.FindAsReadOnly(ResourceGuid.m_Type, [&](const std::unique_ptr<library_db::info_db>& InfoDB)
                                     {
                                         if (false == InfoDB->m_InfoDataBase.FindAsWrite(ResourceGuid.m_Instance, [&](library_db::info_node& InfoNode)
                                             {
