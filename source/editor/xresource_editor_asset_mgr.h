@@ -1559,6 +1559,14 @@ namespace xresource_editor
             }
         }
 
+        // A file counts as written when it changes in place or when another file is renamed onto its name (a save by rename: write a
+        // temp, then replace); its removal, its old name and a new empty file are not writes
+        static bool IsWrite( DWORD Action ) noexcept { return Action == FILE_ACTION_MODIFIED || Action == FILE_ACTION_RENAMED_NEW_NAME; }
+        static FILE_NOTIFY_INFORMATION* Next( FILE_NOTIFY_INFORMATION* p ) noexcept
+        {
+            return p->NextEntryOffset ? reinterpret_cast<FILE_NOTIFY_INFORMATION*>(reinterpret_cast<char*>(p) + p->NextEntryOffset) : nullptr;
+        }
+
         static void MonitorAssetFileChangesPerPath( file_monitor_changes& FileMonitorChanges, std::wstring_view AssetsPath )
         {
             const std::wstring Path = xstrtool::PathNormalizeCopy(std::format( L"{}/{}", FileMonitorChanges.m_LibraryDB.m_Library.m_Path, AssetsPath));
@@ -1593,6 +1601,8 @@ namespace xresource_editor
                 FILE_NOTIFY_INFORMATION* notify_info = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(Batch.data());
                 while( notify_info && FileMonitorChanges.m_bRunning.load() )
                 {
+                    if (false == IsWrite(notify_info->Action)) { notify_info = Next(notify_info); continue; }
+
                     // Extract filename from notification
                     std::wstring file_path = std::format( L"{}/{}", AssetsPath, std::wstring_view( notify_info->FileName, notify_info->FileNameLength / sizeof(wchar_t)) );
 
@@ -1737,7 +1747,7 @@ namespace xresource_editor
                     , buffer.get()
                     , static_cast<DWORD>(buffer->size() * sizeof(*(buffer->data())))
                     , TRUE                          // Watch subdirectories
-                    , FILE_NOTIFY_CHANGE_LAST_WRITE
+                    , FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME   // a descriptor is saved by rename over the file (descriptor::base::Serialize)
                     , &bytes_returned
                     , nullptr
                     , nullptr
@@ -1797,6 +1807,8 @@ namespace xresource_editor
                 FILE_NOTIFY_INFORMATION* notify_info = reinterpret_cast<FILE_NOTIFY_INFORMATION*>(Batch.data());
                 while (notify_info && FileMonitorChanges.m_bRunning.load())
                 {
+                    if (false == IsWrite(notify_info->Action)) { notify_info = Next(notify_info); continue; }
+
                     constexpr static std::wstring_view  DescriptorName  = L"descriptor.txt";
                     auto                                FilePath        = std::wstring_view(notify_info->FileName, notify_info->FileNameLength / sizeof(wchar_t));
                     bool                                bSkipFile       = false;
@@ -1914,7 +1926,7 @@ namespace xresource_editor
                     , buffer.get()
                     , static_cast<DWORD>(buffer->size() * sizeof(*(buffer->data())))
                     , TRUE                          // Watch subdirectories
-                    , FILE_NOTIFY_CHANGE_LAST_WRITE
+                    , FILE_NOTIFY_CHANGE_LAST_WRITE | FILE_NOTIFY_CHANGE_FILE_NAME   // a descriptor is saved by rename over the file (descriptor::base::Serialize)
                     , &bytes_returned
                     , nullptr
                     , nullptr
