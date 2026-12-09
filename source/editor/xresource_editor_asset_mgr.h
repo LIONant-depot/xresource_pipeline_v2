@@ -5207,6 +5207,13 @@ namespace xresource_editor
                             {
                                 // Fail to compile... nonetheless is the end of the compilation process...
                                 LibraryDB->RetryFailedIfInputsChanged(Node);
+
+                                // A failure ends it too: the virtual resources that waited for it (its own, or the next ones of its owner's chain) may go now -
+                                // the chain queues them "when the owner ends" (virtual_chain). Only a success asked them: a skin compiled twice, the second
+                                // failed, and its package, held back while the skin was busy, was never queued (test_skin_import, 2026-12-10)
+                                if (Result == compilation::historical_entry::result::FAILURE)
+                                    for (auto& G : LibraryDB->VirtualsOf(LibraryDB->RootOwner(Node.m_Info.m_Guid)))
+                                        if (G != Node.m_Info.m_Guid) VirtualChainList.push_back(G);
                                 LibMgr.m_OnCompilationState.NotifyAll(LibMgr, LibraryDB->m_Library.m_GUID, Node.m_Info.m_Guid, NewEntry.m_Log);
                             }
                         }))
