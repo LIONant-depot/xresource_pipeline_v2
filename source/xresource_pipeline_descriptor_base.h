@@ -1,5 +1,7 @@
 #pragma once
 #include <filesystem>
+#include <thread>
+#include <chrono>
 
 namespace xresource_pipeline::descriptor
 {
@@ -26,7 +28,11 @@ namespace xresource_pipeline::descriptor
             {
                 const std::wstring Temp = std::wstring(FileName) + L".writing";
                 if (auto Err = SerializeStream(false, Temp, Context); Err) { std::error_code Ec; std::filesystem::remove(Temp, Ec); return Err; }
-                std::error_code Ec; std::filesystem::rename(Temp, FileName, Ec);
+                // (Windows refuses the replace while anyone reads the old file - the asset scan, a watcher, the indexer: their opens do not share
+                // delete; the in-place write it replaced never waited for them. The editor exited on the first refusal of a skin's info.txt during
+                // the scan: test_skin_import cold, 2026-12-09) - retried for up to 2 s
+                std::error_code Ec;
+                for (int i = 0; i < 100; ++i) { std::filesystem::rename(Temp, FileName, Ec); if (!Ec) break; std::this_thread::sleep_for(std::chrono::milliseconds(20)); }
                 if (Ec) { std::filesystem::remove(Temp, Ec); return xerr::create_f<xerr::default_states, "the descriptor could not replace its file">(); }
                 return {};
             }
