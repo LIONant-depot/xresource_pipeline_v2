@@ -1930,6 +1930,7 @@ namespace xresource_editor
                                 Payload.m_Library = m_SelectedLibrary;
                                 wcsncpy_s(Payload.m_SourcePath, (m_SelectedFolder / E.m_Name).wstring().c_str(), _TRUNCATE);
                                 Payload.m_bWholeSelection = bMultiSelected && m_MultiSelected.size() > 1;
+                                g_AssetFileDragSelection.clear(); if (Payload.m_bWholeSelection) for (const auto& P : ResolveDragSources(Payload)) g_AssetFileDragSelection.push_back(P.wstring());
 
                                 ImGui::SetDragDropPayload("XRESOURCE_EDITOR_ASSET_FILE_DRAG", &Payload, sizeof(Payload));
                                 ImGui::TextUnformatted(Payload.m_bWholeSelection ? std::format("{} items", m_MultiSelected.size()).c_str() : Name.c_str());

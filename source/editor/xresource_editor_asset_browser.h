@@ -306,6 +306,8 @@ namespace xresource_editor
         wchar_t       m_SourcePath[520];    // Assets-relative path of the row the drag started on
         bool          m_bWholeSelection;    // true = drag the whole active multi-selection of the tab instead
     };
+    // The Assets-relative paths of a whole-selection drag, for a drop target outside the Assets tab (which has its own list); set as the drag starts
+    inline std::vector<std::wstring> g_AssetFileDragSelection;
 
     // asset browser tab base
     struct asset_browser_tab_base
