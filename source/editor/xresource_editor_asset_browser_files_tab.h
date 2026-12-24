@@ -14,6 +14,7 @@
 #if defined(_WIN32)
 #include "xresource_editor_asset_ole_drag.h"   // Real Win32 OLE drag-out to Explorer (Phase 6)
 #endif
+#include "xresource_editor_external_files.h"   // and what is dragged in
 #include <shellapi.h>           // ShellExecuteW - double-click-to-open (Phase 6 polish)
 #include <shlobj.h>             // SHOpenWithDialog - "Open With..." (Phase 4B follow-up)
 
@@ -1078,6 +1079,17 @@ namespace xresource_editor
             }
         }
 
+        // Files and folders dropped from outside the project: copied in, under another name when theirs is taken by something else
+        void HandleExternalDrop(const std::vector<std::wstring>& Files, const library::guid& DestLibrary, const std::filesystem::path& DestFolderRelToAssets) noexcept
+        {
+            std::filesystem::path Root; m_AssetMgr.m_mLibraryDB.FindAsReadOnly(DestLibrary, [&](const std::unique_ptr<xresource_editor::library_db>& Library) { Root = Library->m_Library.m_Path; });
+            if (Root.empty() || !m_Browser.m_OnBringInFiles) return;
+            std::vector<std::pair<std::wstring, std::wstring>> Items; std::vector<std::filesystem::path> Places; bool bHad = false;
+            for (const auto& F : Files) if (const auto To = external_files::PlaceFor(F, Root / ToLibraryRelPath(DestFolderRelToAssets), bHad, Places); !bHad) { Items.push_back({ F, ToLibraryRelPath(DestFolderRelToAssets / To.filename()) }); Places.push_back(To); }
+            if (Items.empty()) return;
+            m_bEntriesCacheDirty = true; m_Browser.m_OnBringInFiles(DestLibrary, Items);
+        }
+
         // bTrash - which root Folder is relative to (see path_history_entry's own comment for why this
         // has to be explicit rather than read from the live m_bBrowsingTrash: the one caller restoring a
         // STORED history/LRU entry - the "Path History Files" popup - needs THAT entry's own saved mode,
@@ -1266,6 +1278,7 @@ namespace xresource_editor
                         IM_ASSERT(Pl->DataSize == sizeof(file_drag_payload));
                         HandleFileDrop(*static_cast<const file_drag_payload*>(Pl->Data), LibraryGuid, RelPath);
                     }
+                    if (const auto* pFiles = external_files::AcceptDrop(); pFiles && !bTrashMode) HandleExternalDrop(*pFiles, LibraryGuid, RelPath);
                     ImGui::EndDragDropTarget();
                 }
 
@@ -2076,6 +2089,7 @@ namespace xresource_editor
                                     IM_ASSERT(Pl->DataSize == sizeof(file_drag_payload));
                                     HandleFileDrop(*static_cast<const file_drag_payload*>(Pl->Data), Library->m_Library.m_GUID, m_SelectedFolder / E.m_Name);
                                 }
+                                if (const auto* pFiles = external_files::AcceptDrop()) HandleExternalDrop(*pFiles, Library->m_Library.m_GUID, m_SelectedFolder / E.m_Name);
                                 ImGui::EndDragDropTarget();
                             }
 
@@ -2259,17 +2273,19 @@ namespace xresource_editor
                     // into the currently open folder". BeginDragDropTargetCustom lets a drop target
                     // exist without being attached to a specific submitted item. Not offered in Trash
                     // mode, matching every other mutation gesture above.
-                    if (!m_bBrowsingTrash && ImGui::BeginDragDropTargetCustom(ImGui::GetCurrentWindow()->ContentRegionRect, ImGui::GetID("FilesBackgroundDropTarget")))
+                    // (After the table has ended: inside it a target is cut to the column that was drawn last.)
+                    const ImRect Area = ImGui::GetCurrentWindow()->InnerRect;
+                    ImGui::EndTable();
+                    if (!m_bBrowsingTrash && ImGui::BeginDragDropTargetCustom(Area, ImGui::GetID("FilesBackgroundDropTarget")))
                     {
                         if (const ImGuiPayload* Pl = ImGui::AcceptDragDropPayload("XRESOURCE_EDITOR_ASSET_FILE_DRAG"))
                         {
                             IM_ASSERT(Pl->DataSize == sizeof(file_drag_payload));
                             HandleFileDrop(*static_cast<const file_drag_payload*>(Pl->Data), Library->m_Library.m_GUID, m_SelectedFolder);
                         }
+                        if (const auto* pFiles = external_files::AcceptDrop()) HandleExternalDrop(*pFiles, Library->m_Library.m_GUID, m_SelectedFolder);
                         ImGui::EndDragDropTarget();
                     }
-
-                    ImGui::EndTable();
                 }
             });
 

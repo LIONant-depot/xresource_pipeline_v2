@@ -137,6 +137,14 @@ namespace xresource_editor
                 , xresource_editor::commands::FormatLibraryGuid(LibraryGuid), xresource_editor::commands::EncodeAssetPath(TrashRelPath), xresource_editor::commands::EncodeAssetPath(OriginalRelPath)));
         };
 
+        Browser.m_OnBringInFiles = [&Undo](xresource_editor::library::guid LibraryGuid, const std::vector<std::pair<std::wstring, std::wstring>>& Files)
+        {
+            std::vector<std::string> Cmds;
+            for (const auto& [From, To] : Files) Cmds.push_back(std::format("CopyAssetFile -Library {} -SourcePath {} -NewPath {}"
+                , xresource_editor::commands::FormatLibraryGuid(LibraryGuid), xresource_editor::commands::EncodeAssetPath(From), xresource_editor::commands::EncodeAssetPath(To)));
+            (void)xeditor::RunGroup(Undo, std::format("Bring in {} item(s)", Files.size()), Cmds);
+        };
+
         Browser.m_OnCopyAssetFile = [&Undo](xresource_editor::library::guid LibraryGuid, const std::wstring& SourceRelPath, const std::wstring& NewRelPath)
         {
             xeditor::Run(Undo, std::format("CopyAssetFile -Library {} -SourcePath {} -NewPath {}"

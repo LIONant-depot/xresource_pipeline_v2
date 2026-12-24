@@ -317,11 +317,11 @@ namespace xresource_editor::commands
     struct copy_asset_file_cmd : xundo::command_base
     {
         copy_asset_file_cmd(xundo::system& System, void* pDataBase) noexcept : xundo::command_base(System, "CopyAssetFile", pDataBase) { RegisterArguments(); }
-        const char* getCommandHelp() const noexcept override { return "Copies a real Assets file to a new path (undoable - Undo trashes the copy, it does not permanently delete it). Usage: CopyAssetFile -Library hexguid -SourcePath text -NewPath text"; }
+        const char* getCommandHelp() const noexcept override { return "Copies a file or a folder to a new path in Assets (undoable - Undo trashes the copy, it does not permanently delete it). Usage: CopyAssetFile -Library hexguid -SourcePath text -NewPath text"; }
         void RegisterArguments() noexcept override
         {
             m_hLibrary    = m_Parser.addOption("Library",    "Library instance guid, 16 hex digits",             true, 1);
-            m_hSourcePath = m_Parser.addOption("SourcePath", "Path to copy from, relative to library root", true, 1);
+            m_hSourcePath = m_Parser.addOption("SourcePath", "Path to copy from, relative to library root; an absolute one brings it in from outside the project", true, 1);
             m_hNewPath    = m_Parser.addOption("NewPath",    "Path to copy to, relative to library root",   true, 1);
         }
 

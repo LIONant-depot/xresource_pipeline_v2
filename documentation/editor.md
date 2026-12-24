@@ -13,6 +13,7 @@ not part of the resource compilers); nothing in `source/` (the pipeline itself) 
 | `xresource_editor_asset_browser.h` | the browser window and its extension hooks (`m_OnRenameAsset`, `m_OnGetAssetStatusBadge`, ...) | ImGui |
 | `xresource_editor_asset_browser_*_tab.h` | its tabs: Resources (virtual tree), Assets (files), Compilation, Project Settings (plugins), Search | ImGui |
 | `xresource_editor_asset_ole_drag.h` | dragging assets out to Windows Explorer | ImGui / Win32 |
+| `xresource_editor_external_files.h` | files and folders dragged in from Windows Explorer: any panel can take them | ImGui / Win32 |
 | `xresource_editor_command_guids.h` | how the resource commands write and read library and asset guids | no |
 | `xresource_editor_commands_assets.h`, `xresource_editor_commands_asset_files.h` | undoable commands: create / rename / move / delete / restore assets, and the same for raw files under a library | no |
 | `xresource_editor_commands_compilation.h` | commands that drive the compile queue (`RecompileAll`, `CompileStart`, `CompileStatus`, ...) | no |
@@ -40,6 +41,25 @@ An editor includes the headers it needs (paths are relative to the xGPU root, wh
 
 Editors customise the browser only through its `m_On...` hooks (all optional); an editor that leaves them unset gets
 the plain browser. E29 wires them to its command/undo system so every browser action is also available to the AI/CLI.
+
+## Files dragged in from outside
+
+Files and folders dragged from Windows Explorer (or any program that drags files) are held over the editor like one of its own drags, in every window of it. In the
+Assets tab they are copied into the folder under the mouse, or into the open folder when dropped on the empty part of the list: one undo step, whose undo puts the
+copies in the trash. What is there already is not copied again; a name taken by something else becomes `name (2)`.
+
+A panel takes them as it takes any other drag, and Windows shows "copy" over it and "no" over the places that do not:
+
+```cpp
+if (ImGui::BeginDragDropTarget())
+{
+    if (const auto* pFiles = xresource_editor::external_files::AcceptDrop()) Use(*pFiles);      // absolute paths; they are not in the project yet
+    ImGui::EndDragDropTarget();
+}
+```
+
+`Held()` says what is held before it is dropped (to refuse kinds a panel cannot use) and `PlaceFor()` where a file can go in a folder. The host calls `Listen()` with
+its windows and `Frame()` once a frame, right after ImGui's frame has begun.
 
 ## Known coupling to clean up
 

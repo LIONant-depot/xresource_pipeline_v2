@@ -1218,6 +1218,9 @@ namespace xresource_editor
             m_OnRestoreAssetFileFromTrash;
         std::function<void(library::guid, const std::wstring& /*SourceRelPath*/, const std::wstring& /*NewRelPath*/)>
             m_OnCopyAssetFile;
+        // Several at once, one undo step: files and folders brought in from outside the project (from: absolute; to: relative to the library root)
+        std::function<void(library::guid, const std::vector<std::pair<std::wstring, std::wstring>>& /*From, To*/)>
+            m_OnBringInFiles;
 
         // Optional hooks so virtual_tree_tab's own tiles can show small status/lock badges without
         // this shared file knowing anything about WHERE that status comes from - default-empty, so

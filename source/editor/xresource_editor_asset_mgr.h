@@ -4074,7 +4074,7 @@ namespace xresource_editor
 
             const bool bFoundLib = m_mLibraryDB.FindAsReadOnly(LibraryGUID, [&](const std::unique_ptr<library_db>& Library)
             {
-                const std::wstring SourceFullPath = std::format(L"{}\\{}", Library->m_Library.m_Path, SourceRelPath);
+                const std::wstring SourceFullPath = std::filesystem::path(SourceRelPath).is_absolute() ? SourceRelPath : std::format(L"{}\\{}", Library->m_Library.m_Path, SourceRelPath);      // (absolute: from outside the project)
                 const std::wstring NewFullPath    = std::format(L"{}\\{}", Library->m_Library.m_Path, NewRelPath);
 
                 std::error_code Ec;
@@ -4083,9 +4083,16 @@ namespace xresource_editor
                     Result.m_Error = "Target path already exists";
                     return;
                 }
+                const bool bFolder = std::filesystem::is_directory(SourceFullPath, Ec);
+                if (const auto In = std::filesystem::weakly_canonical(NewFullPath, Ec).lexically_relative(std::filesystem::weakly_canonical(SourceFullPath, Ec)); bFolder && !In.empty() && *In.begin() != L"..")
+                {
+                    Result.m_Error = "A folder cannot be copied into itself";
+                    return;
+                }
 
                 std::filesystem::create_directories(std::filesystem::path(NewFullPath).parent_path(), Ec);
-                std::filesystem::copy_file(SourceFullPath, NewFullPath, Ec);
+                if (bFolder) std::filesystem::copy(SourceFullPath, NewFullPath, std::filesystem::copy_options::recursive, Ec);
+                else         std::filesystem::copy_file(SourceFullPath, NewFullPath, Ec);
                 if (Ec)
                 {
                     Result.m_Error = std::format("OS copy failed: {}", Ec.message());
