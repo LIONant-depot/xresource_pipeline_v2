@@ -2542,7 +2542,7 @@ namespace xresource_editor
 
             std::string Message;
             for (auto& W : Wrong)
-                Message += std::format("ERROR: this resource uses the virtual resource [{}] that belongs to [{}]. A virtual resource can only be used by its owner and by the other virtual resources of its owner (use \"Duplicate as override\" to get a real copy)\n"
+                Message += std::format("[Error] this resource uses the virtual resource [{}] that belongs to [{}]. A virtual resource can only be used by its owner and by the other virtual resources of its owner (use \"Duplicate as override\" to get a real copy)\n"
                                       , GetResourceVirtualPath(LibraryGUID, W.m_Used), GetResourceVirtualPath(LibraryGUID, W.m_Owner));
             return Message;
         }
@@ -4804,7 +4804,7 @@ namespace xresource_editor
                 {
                     xcontainer::lock::scope lock(*NewEntry.m_Log);
                     NewEntry.m_Log->get().m_Result = compilation::historical_entry::result::FAILURE;
-                    NewEntry.m_Log->get().m_Log = "ERROR: no pipeline plugin registered for this resource type\n";
+                    NewEntry.m_Log->get().m_Log = "[Error] no pipeline plugin registered for this resource type\n";
                 }
                 {
                     std::scoped_lock lock(Compilation.m_Failed.m_Mutex);
@@ -4914,7 +4914,7 @@ namespace xresource_editor
                     {
                         xcontainer::lock::scope lock(*NewEntry.m_Log);
                         NewEntry.m_Log->get().m_Result = compilation::historical_entry::result::FAILURE;
-                        NewEntry.m_Log->get().m_Log = "ERROR: no compiler path configured for this plugin\n";
+                        NewEntry.m_Log->get().m_Log = "[Error] no compiler path configured for this plugin\n";
                     }
                     else
                     {
