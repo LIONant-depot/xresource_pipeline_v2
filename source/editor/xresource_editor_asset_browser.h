@@ -295,6 +295,8 @@ namespace xresource_editor
         std::function<bool(xresource::type_guid)>               m_HasEditor;        // the type of resource has an editor
         std::function<void(xresource::full_guid)>               m_OpenEditor;       // open (or bring forward) the editor of the resource
         std::function<bool(xresource::full_guid)>               m_Locate;           // find the resource in the resource browser (of the drawer): false when it cannot be shown there
+        xresource::full_guid                                    m_AtGuid = {};      // what the editor of this resource is to show when it comes up, in words of its own (the Skeleton's: "IK" and the bones to select); the editor takes it
+        std::string                                             m_At;
     };
     inline reference_host g_ReferenceHost;
 
