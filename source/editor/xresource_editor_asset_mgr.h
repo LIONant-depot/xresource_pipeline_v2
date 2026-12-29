@@ -1387,10 +1387,14 @@ namespace xresource_editor
         bool RetryFailedIfInputsChanged( info_node& InfoNode ) const
         {
             if (HasNoCompiler(InfoNode.m_Info.m_Guid.m_Type)) return false;
-            if (InfoNode.m_NewestDependencyTime > InfoNode.m_CompileStarted || InfoNode.m_DescriptorTime > InfoNode.m_CompileStarted
-             || CompilerTime(InfoNode.m_Info.m_Guid.m_Type) > InfoNode.m_CompileStarted)
-                return QueueForCompilation(InfoNode);
-            return false;
+            return InputsChangedSinceCompile(InfoNode) && QueueForCompilation(InfoNode);
+        }
+
+        // Whether something it is made from (its descriptor, a file, its compiler) changed after its last compile began
+        bool InputsChangedSinceCompile( const info_node& InfoNode ) const
+        {
+            return InfoNode.m_NewestDependencyTime > InfoNode.m_CompileStarted || InfoNode.m_DescriptorTime > InfoNode.m_CompileStarted
+                || CompilerTime(InfoNode.m_Info.m_Guid.m_Type) > InfoNode.m_CompileStarted;
         }
 
         using map_type_to_infodb        = xcontainer::unordered_lockless_map<xresource::type_guid, std::unique_ptr<library_db::info_db>>;
@@ -5277,6 +5281,8 @@ namespace xresource_editor
                     });
                 }
 
+                const bool bEndedInFailure = Result == compilation::historical_entry::result::FAILURE;
+
                 // The next virtual resources of the chain: they are loaded already, only whether they need a compile (and may go now) is asked
                 for (auto& G : VirtualChainList)
                 {
@@ -5284,7 +5290,14 @@ namespace xresource_editor
                     {
                         LibraryDB->m_InfoByTypeDataBase.FindAsReadOnly(G.m_Type, [&](const std::unique_ptr<library_db::info_db>& InfoDB)
                         {
-                            InfoDB->m_InfoDataBase.FindAsWrite(G.m_Instance, [&](library_db::info_node& Node) { LibraryDB->AddToCompilationQueueIfNeeded(*InfoDB, Node); });
+                            InfoDB->m_InfoDataBase.FindAsWrite(G.m_Instance, [&](library_db::info_node& Node)
+                            {
+                                // After a failure, one that failed as well goes again only when something it is made from changed: two that cannot compile (their pictures are
+                                // not on this PC) queued each other without end (2026-12-29, 38 textures of one model, 12 compilers busy as long as the editor was open)
+                                const bool bFailed = Node.m_State == library_db::info_node::state::ERRORS || Node.m_State == library_db::info_node::state::BEEN_EDITED_ERRORS;
+                                if (bEndedInFailure && bFailed && !LibraryDB->m_Chain.IsForceWaiting(G) && !LibraryDB->InputsChangedSinceCompile(Node)) return;
+                                LibraryDB->AddToCompilationQueueIfNeeded(*InfoDB, Node);
+                            });
                         });
                     });
                 }

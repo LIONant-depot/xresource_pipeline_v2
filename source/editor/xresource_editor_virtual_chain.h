@@ -121,6 +121,13 @@ namespace xresource_editor
             return m_ForceWhenFree.erase(Guid.m_Instance.m_Value) != 0;
         }
 
+        // It was forced while it had to wait, and still waits for its turn
+        bool IsForceWaiting( const xresource::full_guid Guid ) const noexcept
+        {
+            std::lock_guard Lock(m_Mutex);
+            return m_ForceWhenFree.contains(Guid.m_Instance.m_Value);
+        }
+
         mutable std::mutex                              m_Mutex;
         std::unordered_map<std::uint64_t, ref>          m_Refs;                 // by instance value
         mutable std::unordered_set<std::uint64_t>       m_Busy;                 // queued or compiling
