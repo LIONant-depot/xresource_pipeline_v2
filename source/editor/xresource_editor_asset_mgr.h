@@ -898,6 +898,15 @@ namespace xresource_editor
         };
         inline running_jobs& RunningJobs() noexcept { static running_jobs Jobs; return Jobs; }
 
+        // A resource whose compile has not succeeded: a small file beside its log, from before its compiler starts until it succeeds. An editor closed (or that crashed)
+        // while a compiler was writing leaves a compiled file that is there and new, but empty or half: with the mark it counts as not compiled, and compiles again at
+        // the next start. SubPath: "Type\\XX\\YY\\GUID", as the log's folder
+        inline std::filesystem::path UnfinishedMark(std::wstring_view ProjectPath, std::wstring_view SubPath) noexcept
+        {
+            while (!SubPath.empty() && (SubPath.front() == L'\\' || SubPath.front() == L'/')) SubPath.remove_prefix(1);
+            return std::format(L"{}/Cache/Resources/Logs/{}.log/unfinished", ProjectPath, SubPath);
+        }
+
         // The Cancel button: the compile of this log stops (a queued one as soon as it starts); its result becomes CANCELLED
         inline void RequestCancel(historical_entry::log& Log) noexcept
         {
@@ -1985,7 +1994,7 @@ namespace xresource_editor
             const bool                      bInfoFileExists     = std::filesystem::exists(Path, Ec) ? !Ec : false;
             const std::wstring              DescriptorPath      = std::wstring{ Path.substr(0, Path.find_last_of(L'\\') + 1) } + L"Descriptor.txt";
             const bool                      bDescriptorExists   = std::filesystem::exists(DescriptorPath, Ec) ? !Ec : false;
-            const bool                      bResourceExists     = std::filesystem::exists(ResourcePath, Ec) ? !Ec : false;
+            const bool                      bResourceExists     = (std::filesystem::exists(ResourcePath, Ec) ? !Ec : false) && !std::filesystem::exists(compilation::UnfinishedMark(LibraryPath, RelativePath), Ec);
             const std::wstring              DependencyPath      = std::format(L"{}/Cache/Resources/Logs{}.log/dependencies.txt", LibraryPath, RelativePath);
             bool                            bDependencyExists   = bResourceExists && std::filesystem::exists(DependencyPath, Ec) ? !Ec : false;
             xresource_pipeline::dependencies Dependencies;
@@ -4918,11 +4927,24 @@ namespace xresource_editor
                     }
                     else
                     {
+                        constexpr std::wstring_view Root = L"Descriptors\\";
+                        std::wstring_view           Sub  = DescriptorPath;
+                        if (Sub.starts_with(Root)) Sub.remove_prefix(Root.size());
+                        if (Sub.ends_with(L".desc")) Sub.remove_suffix(5);
+                        const auto      Mark = compilation::UnfinishedMark(LibMgr.m_ProjectPath, Sub);
+                        std::error_code MarkEc;
+                        std::filesystem::create_directories(Mark.parent_path(), MarkEc);
+                        { std::ofstream(Mark) << "its compile has not succeeded\n"; }
+
                         compilation::RunCommandLine
                         ( CommandLine
                         , *NewEntry.m_Log
                         , Compilation.m_Settings.m_bOutputToConsole
                         );
+
+                        compilation::historical_entry::result Ended;
+                        { xcontainer::lock::scope lock(*NewEntry.m_Log); Ended = NewEntry.m_Log->get().m_Result; }
+                        if (Ended != compilation::historical_entry::result::FAILURE && Ended != compilation::historical_entry::result::CANCELLED) std::filesystem::remove(Mark, MarkEc);
                     }
                 }
                 catch (const std::exception& e)
