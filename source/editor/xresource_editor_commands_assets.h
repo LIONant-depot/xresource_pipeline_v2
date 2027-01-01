@@ -245,7 +245,9 @@ namespace xresource_editor::commands
 
             const auto LibraryGuid = ParseLibraryGuid(std::format("{:016X}", Library));
             const auto AssetGuid   = ParseAssetGuid(Asset);
-            xresource_editor::g_LibMgr.RenameDescriptor(LibraryGuid, AssetGuid, OldName);
+            // A rename that cannot be taken back says so (the step then stays the last edit; see xundo's m_UndoProblem)
+            if (auto Err = xresource_editor::g_LibMgr.RenameDescriptor(LibraryGuid, AssetGuid, OldName); Err)
+                m_UndoProblem = std::format("the asset {} could not get its old name '{}' back: {}; its name is as it was", Asset, OldName, Err.getMessage());
         }
 
         xcmdline::parser::handle m_hLibrary, m_hAsset, m_hName;
@@ -313,7 +315,8 @@ namespace xresource_editor::commands
             const std::string NewParent = xeditor::ReadString(File);
 
             const auto LibraryGuid = ParseLibraryGuid(std::format("{:016X}", Library));
-            xresource_editor::g_LibMgr.MoveDescriptor(LibraryGuid, ParseAssetGuid(Asset), ParseAssetGuid(NewParent), ParseAssetGuid(OldParent));
+            if (auto Err = xresource_editor::g_LibMgr.MoveDescriptor(LibraryGuid, ParseAssetGuid(Asset), ParseAssetGuid(NewParent), ParseAssetGuid(OldParent)); Err)
+                m_UndoProblem = std::format("the asset {} could not be moved back to its folder {}: {}; it is where it was", Asset, OldParent, Err.getMessage());
         }
 
         xcmdline::parser::handle m_hLibrary, m_hAsset, m_hOldParent, m_hNewParent;
@@ -382,7 +385,8 @@ namespace xresource_editor::commands
             const std::string OldParent = xeditor::ReadString(File);
 
             const auto LibraryGuid = ParseLibraryGuid(std::format("{:016X}", Library));
-            xresource_editor::g_LibMgr.MoveFromTrashTo(LibraryGuid, ParseAssetGuid(Asset), ParseAssetGuid(OldParent));
+            if (auto Err = xresource_editor::g_LibMgr.MoveFromTrashTo(LibraryGuid, ParseAssetGuid(Asset), ParseAssetGuid(OldParent)); !Err.empty())
+                m_UndoProblem = std::format("the asset {} could not be taken out of the trash: {} (was the trash emptied?); nothing was changed", Asset, Err);
         }
 
         xcmdline::parser::handle m_hLibrary, m_hAsset;
@@ -440,7 +444,8 @@ namespace xresource_editor::commands
             const std::string Asset = xeditor::ReadString(File);
 
             const auto LibraryGuid = ParseLibraryGuid(std::format("{:016X}", Library));
-            xresource_editor::g_LibMgr.MoveToTrash(LibraryGuid, ParseAssetGuid(Asset));
+            if (auto Err = xresource_editor::g_LibMgr.MoveToTrash(LibraryGuid, ParseAssetGuid(Asset)); !Err.empty())
+                m_UndoProblem = std::format("the asset {} could not be moved to the trash: {}; it is where it was", Asset, Err);
         }
 
         xcmdline::parser::handle m_hLibrary, m_hAsset, m_hParent;
@@ -543,7 +548,8 @@ namespace xresource_editor::commands
             const std::string Asset = xeditor::ReadString(File);
 
             const auto LibraryGuid = ParseLibraryGuid(std::format("{:016X}", Library));
-            xresource_editor::g_LibMgr.MoveToTrash(LibraryGuid, ParseAssetGuid(Asset));
+            if (auto Err = xresource_editor::g_LibMgr.MoveToTrash(LibraryGuid, ParseAssetGuid(Asset)); !Err.empty())
+                m_UndoProblem = std::format("the asset {} could not be moved to the trash: {}; it is where it was", Asset, Err);
         }
 
         xcmdline::parser::handle m_hLibrary, m_hType, m_hAsset, m_hParent, m_hName;
